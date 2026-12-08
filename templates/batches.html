@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Batches{% endblock %}
+{% block content %}
+<h1>Integration batches</h1>
+<p class="sub">Each click on <b>Integrate</b> takes the next {{ settings.batch_size }} invoices from the inbox, in arrival order.</p>
+<div class="card">
+<table><thead><tr><th>Batch</th><th>Created</th><th>Invoices</th><th>Lines</th><th>Auto-matched</th><th>To review</th><th>No match</th><th>Touchless</th><th>Duplicates</th><th class="right">Overcharge</th><th class="right">Agent time</th></tr></thead><tbody>
+{% for b in batches %}<tr data-href="{{ url_for('batch_detail', batch_id=b._id) }}"><td><a href="{{ url_for('batch_detail', batch_id=b._id) }}">{{ b._id }}</a></td><td class="small">{{ b.created_at[:19].replace('T',' ') }}</td><td>{{ b.summary.invoices }}</td><td>{{ b.summary.lines }}</td><td>{{ b.summary.matched }}</td><td>{{ b.summary.review }}</td><td>{{ b.summary.no_match }}</td><td>{{ b.summary.touchless }}</td><td>{{ b.summary.duplicates }}</td><td class="right">{{ b.summary.overcharge|money }}</td><td class="right">{{ '%.0f'|format(b.duration_ms) }} ms</td></tr>
+{% else %}<tr><td colspan="11" class="muted">No batch yet.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

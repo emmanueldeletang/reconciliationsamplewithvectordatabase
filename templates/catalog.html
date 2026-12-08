@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% from "_macros.html" import chip with context %}
+{% block title %}Catalogue{% endblock %}
+{% block content %}
+<h1>Product catalogue</h1>
+<p class="sub">{{ total }} products shown of the Entegra catalogue in the DocumentDB <span class="mono">products</span> collection. Each document carries its BM25 <span class="mono">search_text</span> and its embedding: edit a description and both indexes are refreshed on write.</p>
+{% if poor %}<div class="note warn" style="margin-bottom:14px">{{ poor }} records were migrated from a legacy ERP with an opaque name and no real description. Hybrid search cannot find what is not described: <a href="{{ url_for('catalog', quality='poor') }}">show them</a> and fix one live during the demo.</div>{% endif %}
+<form class="card actions" method="get">
+  <input type="text" name="q" value="{{ q }}" placeholder="name, brand, id, GTIN…" style="width:240px">
+  <select name="category"><option value="">All categories</option>{% for c in categories %}<option {{ 'selected' if c == category }}>{{ c }}</option>{% endfor %}</select>
+  <select name="supplier"><option value="">All suppliers</option>{% for s in suppliers %}<option value="{{ s._id }}" {{ 'selected' if s._id == supplier }}>{{ s.name }}</option>{% endfor %}</select>
+  <select name="quality"><option value="">Any description quality</option><option value="poor" {{ 'selected' if quality=='poor' }}>Poor (legacy)</option><option value="good" {{ 'selected' if quality=='good' }}>Good</option></select>
+  <button class="btn primary">Filter</button> <a class="btn ghost" href="{{ url_for('catalog') }}">Clear</a>
+</form>
+<div class="card">
+<table><thead><tr><th>Item</th><th>Name</th><th>Brand / manufacturer</th><th>Category</th><th>Pack</th><th>GTIN</th><th>Sold by (contract price)</th><th class="right">List</th><th>Description</th><th>v</th></tr></thead><tbody>
+{% for p in rows %}<tr data-href="{{ url_for('product', pid=p._id) }}"><td class="mono"><a href="{{ url_for('product', pid=p._id) }}">{{ p._id }}</a></td><td><b>{{ p.name }}</b></td><td>{{ p.brand }}</td><td class="small">{{ p.category }}</td><td class="nowrap">{{ p.pack_label }}</td><td class="mono">{{ p.gtin }}</td>
+<td class="small">{% for si in p.supplier_items %}<div>{{ si.supplier_id }} {{ si.supplier_sku }} · {{ si.contract_price|money }}</div>{% endfor %}</td><td class="right">{{ p.list_price|money }}</td>
+<td>{{ chip(p.description_quality) }}</td><td>{{ p.version }}</td></tr>
+{% else %}<tr><td colspan="10" class="muted">No product.</td></tr>{% endfor %}
+</tbody></table>
+<div class="pager">{% for i in range(1, pages + 1) %}{% if i == page %}<span class="btn small primary">{{ i }}</span>{% elif i <= 3 or i > pages - 2 or (i - page)|abs <= 2 %}<a class="btn small" href="{{ url_for('catalog', page=i, q=q, category=category, quality=quality, supplier=supplier) }}">{{ i }}</a>{% elif (i - page)|abs == 3 %}<span class="muted">…</span>{% endif %}{% endfor %}</div>
+</div>
+{% endblock %}

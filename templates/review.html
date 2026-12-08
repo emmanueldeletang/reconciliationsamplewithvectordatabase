@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% from "_macros.html" import chip, confbar with context %}
+{% block title %}Review{% endblock %}
+{% block content %}
+<h1>Review queue</h1>
+<p class="sub">Only the lines the agent could not settle on its own. Each one shows the proposal, the runner-ups and the reason it was not automatic.</p>
+<div class="card actions">
+  <form method="post" action="{{ url_for('rerun') }}" class="inline"><input type="hidden" name="next" value="{{ url_for('review') }}"><button class="btn teal">↻ Ask the agent to re-check all open lines</button></form>
+  <span class="small muted">Useful after a catalogue description was improved.</span>
+</div>
+<div class="card">
+<table><thead><tr><th>Invoice</th><th>#</th><th>Invoice line</th><th>Proposal</th><th>Confidence</th><th>Why not automatic</th><th>Quick decision</th></tr></thead><tbody>
+{% for it in items %}{% set inv = it.invoice %}{% set l = it.line %}{% set m = l.match %}
+<tr>
+  <td><a href="{{ url_for('invoice_detail', invoice_id=inv._id, line=l.line_no) }}">{{ inv.invoice_number }}</a><div class="pmeta">{{ inv.supplier_name }}</div></td>
+  <td>{{ l.line_no }}</td><td>{{ l.description }}<div class="pmeta">{{ l.unit_price|money }}</div></td>
+  <td>{% if m.product_id %}<b>{{ m.product_name }}</b><div class="pmeta">{{ m.product_id }} · {{ m.brand }} · {{ m.pack_label }}</div>{% elif m.candidates %}<span class="muted">best guess: {{ m.candidates[0].product_id }} {{ m.candidates[0].name }}</span>{% else %}<span class="muted">-</span>{% endif %}</td>
+  <td>{{ confbar(m.confidence) }} {{ chip(m.status) }}</td>
+  <td class="small">{{ (m.reasons or [])[:2]|join(' · ') }}{% if m.catalogue_hints %}<div><a href="{{ url_for('product', pid=m.catalogue_hints[0].product_id) }}">fix catalogue record {{ m.catalogue_hints[0].product_id }}</a></div>{% endif %}</td>
+  <td class="nowrap"><form method="post" action="{{ url_for('review_line', invoice_id=inv._id, line_no=l.line_no) }}" class="inline"><input type="hidden" name="next" value="{{ url_for('review') }}">
+    {% if m.product_id %}<button class="btn primary small" name="action" value="confirm">✓ Confirm</button>{% endif %}
+    <button class="btn small" name="action" value="no_match">Not in catalogue</button></form>
+    <a class="btn small" href="{{ url_for('register_product', invoice_id=inv._id, line_no=l.line_no) }}">Register as new product</a>
+    <a class="btn small" href="{{ url_for('invoice_detail', invoice_id=inv._id, line=l.line_no) }}">Details</a></td>
+</tr>
+{% else %}<tr><td colspan="7" class="muted">Nothing to review. 🎉</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

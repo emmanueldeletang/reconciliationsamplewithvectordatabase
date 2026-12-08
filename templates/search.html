@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% from "_macros.html" import confbar, featbars with context %}
+{% block title %}Hybrid search{% endblock %}
+{% block content %}
+<h1>Hybrid search playground</h1>
+<p class="sub">Type an invoice line. See what BM25 full-text search and vector search each return from DocumentDB, how Reciprocal Rank Fusion combines them, and how the business reranker re-orders the shortlist.</p>
+<form class="card actions" method="get">
+  <input type="text" id="q" name="q" value="{{ q }}" placeholder="e.g. EVOO casa verdeli 6x1l" style="flex:1;min-width:280px;font-size:15px">
+  <select name="supplier"><option value="">Supplier (optional, used by the reranker)</option>{% for s in suppliers %}<option value="{{ s._id }}" {{ 'selected' if s._id == supplier }}>{{ s.name }}</option>{% endfor %}</select>
+  <label class="small"><input type="checkbox" name="raw" value="1" {{ 'checked' if raw }}> Raw text (skip the agent's normalisation)</label>
+  <button class="btn primary">Search</button>
+  <div style="width:100%" class="small">Try: {% for e in examples %}<button type="button" class="btn small ghost" data-example="{{ e }}">{{ e }}</button>{% endfor %}</div>
+</form>
+{% if res %}
+{% if raw %}<div class="note warn" style="margin-bottom:12px">Raw mode: the engines receive the text exactly as printed. Compare with normal mode to see what normalisation (abbreviations, French/Spanish, pack token) adds on top of hybrid search. Note: the offline embeddings are a spelling-based stand-in; with Azure OpenAI embeddings the vector column understands far more of the raw text on its own.</div>{% endif %}
+<div class="card small">{{ 'Query sent' if raw else 'Normalised query' }}: <span class="mono">{{ res.normalized }}</span>{% if res.context.pack %} · pack <b>{{ res.context.pack }}</b>{% endif %}{% if res.context.brands %} · brand <b>{{ res.context.brands|join(', ') }}</b>{% endif %}{% if res.context.gtin %} · GTIN {{ res.context.gtin }}{% endif %}{% if res.context.supplier_sku %} · supplier SKU {{ res.context.supplier_sku }}{% endif %}
+ · BM25 {{ res.timings_ms.fulltext }} ms · vector {{ res.timings_ms.vector }} ms</div>
+<div class="cols4">
+  <div class="card"><h3>① Full text (BM25, fuzzy)</h3><p class="small muted">exact words, rare terms, codes; tolerant to 1 typo per word</p><ul class="rank">
+    {% for pid, s in res.fulltext %}{% set p = res.products[pid] %}<li data-pid="{{ pid }}"><span class="r">{{ loop.index }}</span><b>{{ p.name }}</b><div class="pmeta">{{ pid }} · {{ p.brand }} · {{ p.pack_label }} · score {{ '%.2f'|format(s) }}</div></li>{% else %}<li class="muted">no keyword hit</li>{% endfor %}</ul></div>
+  <div class="card"><h3>② Vector (cosine)</h3><p class="small muted">closeness in meaning / spelling space</p><ul class="rank">
+    {% for pid, s in res.vector_hits %}{% set p = res.products[pid] %}<li data-pid="{{ pid }}"><span class="r">{{ loop.index }}</span><b>{{ p.name }}</b><div class="pmeta">{{ pid }} · {{ p.brand }} · {{ p.pack_label }} · sim {{ '%.3f'|format(s) }}</div></li>{% endfor %}</ul></div>
+  <div class="card"><h3>③ RRF fusion</h3><p class="small muted">Σ 1/(k + rank), k = {{ settings.rrf_k }}: agreement wins</p><ul class="rank">
+    {% for r in res.fused %}{% set p = res.products[r._id] %}<li data-pid="{{ r._id }}"><span class="r">{{ loop.index }}</span><b>{{ p.name }}</b><div class="pmeta">{{ r._id }} · {{ p.brand }} · {{ p.pack_label }}</div><div class="pmeta">BM25 #{{ r.ranks.get('fulltext','-') }} · vector #{{ r.ranks.get('vector','-') }} · RRF {{ '%.4f'|format(r.rrf) }}</div></li>{% endfor %}</ul></div>
+  <div class="card"><h3>④ Business rerank</h3><p class="small muted">brand, pack, contract, price, coverage</p><ul class="rank">
+    {% for c in res.reranked %}{% set p = res.products[c.product_id] %}<li data-pid="{{ c.product_id }}"><span class="r">{{ loop.index }}</span><b>{{ p.name }}</b><div class="pmeta">{{ c.product_id }} · {{ p.brand }} · {{ p.pack_label }}</div>{{ confbar(c.score) }}
+      {% if loop.index <= 3 %}<details><summary class="small muted">evidence</summary>{{ featbars(c.features) }}{% for r in c.reasons %}<div class="pmeta">• {{ r }}</div>{% endfor %}</details>{% endif %}</li>{% endfor %}</ul></div>
+</div>
+<div class="card"><h2>The DocumentDB queries behind it</h2>
+  <div class="grid g3">
+    <div><h3>BM25 ($search on the search index)</h3><pre class="json">{{ res.pipelines.fulltext|tojson_pretty }}</pre></div>
+    <div><h3>Vector ($search cosmosSearch)</h3><pre class="json">{{ res.pipelines.vector|tojson_pretty }}</pre></div>
+    <div><h3>Hybrid in one round trip ($unionWith + RRF)</h3><pre class="json">{{ res.pipelines.hybrid|tojson_pretty }}</pre></div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

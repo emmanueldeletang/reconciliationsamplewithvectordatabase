@@ -1,0 +1,9 @@
+# Web app and core
+flask
+numpy
+# Azure DocumentDB (MongoDB wire protocol)
+pymongo
+# Optional: real Azure services (only needed when EMBEDDINGS=azure_openai, DOCINTEL_MODE=azure or a chat deployment is set)
+openai
+azure-identity
+azure-ai-documentintelligence

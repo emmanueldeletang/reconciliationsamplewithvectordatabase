@@ -1,0 +1,55 @@
+{% extends "base.html" %}{% from "_macros.html" import chip, confbar with context %}
+{% block title %}{{ p._id }}{% endblock %}
+{% block content %}
+<h1>{{ p.name }} <span class="muted" style="font-weight:400">{{ p._id }}</span> {{ chip(p.description_quality, 'description ' ~ p.description_quality) }}</h1>
+<p class="sub">{{ p.brand }} · {{ p.category }} · {{ p.pack_label }} · GTIN <span class="mono">{{ p.gtin }}</span> · version {{ p.version }}, updated {{ p.updated_at[:16].replace('T',' ') }} by {{ p.updated_by }}</p>
+<div class="grid g2">
+  <form method="post" class="card">
+    <h2>Edit the catalogue record</h2>
+    {% if suggestion %}<div class="note" style="margin-bottom:10px">Suggested from {{ suggestion.source }}: <b>{{ suggestion.name }}</b> - {{ suggestion.description }}
+      <div style="margin-top:6px"><button type="button" class="btn small teal" id="apply-suggestion" data-name="{{ suggestion.name }}" data-description="{{ suggestion.description }}">Use this suggestion</button></div></div>{% endif %}
+    <label class="f" for="f-name">Name</label><input type="text" id="f-name" name="name" value="{{ p.name }}" style="width:100%">
+    <label class="f" for="f-description">Description (indexed for BM25 and embedded for vector search)</label>
+    <textarea id="f-description" name="description">{{ p.description }}</textarea>
+    <div class="grid g2">
+      <div><label class="f">Keywords (comma separated)</label><input type="text" name="keywords" value="{{ p.keywords|join(', ') }}" style="width:100%"></div>
+      <div><label class="f">Aliases / other names</label><input type="text" name="aliases" value="{{ p.aliases|join(', ') }}" style="width:100%"></div>
+    </div>
+    <label class="f">List price (USD per case)</label><input type="number" step="0.01" name="list_price" value="{{ p.list_price }}">
+    <div class="actions" style="margin-top:12px">
+      <label class="small"><input type="checkbox" name="rerun" value="1" checked> Then ask the agent to re-check the open review lines</label>
+      <button class="btn primary">Save and re-index</button>
+    </div>
+    <p class="small muted">Saving writes one document: the app recomputes <span class="mono">search_text</span> and the embedding ({{ p.embedding_model }}), the DocumentDB search and vector indexes are updated by the write itself. Every change is kept in <span class="mono">product_history</span>.</p>
+  </form>
+  <div>
+    <div class="card">
+      <h2>Contracts</h2>
+      <table><thead><tr><th>Supplier</th><th>Supplier SKU</th><th class="right">Contract price</th><th>UoM</th></tr></thead><tbody>
+      {% for si in p.supplier_items %}<tr><td>{{ sups[si.supplier_id].name if si.supplier_id in sups else si.supplier_id }}</td><td class="mono">{{ si.supplier_sku }}</td><td class="right">{{ si.contract_price|money }}</td><td>{{ si.uom }}</td></tr>{% endfor %}
+      </tbody></table>
+      <p class="small muted">List price {{ p.list_price|money }}. Any supplier not listed here is off contract for this item.</p>
+    </div>
+    <div class="card">
+      <h2>What the search engines see</h2>
+      <div class="kv"><div>search_text (BM25)</div><div class="mono">{{ p.search_text }}</div>
+      <div>embedding</div><div class="mono">{{ p.embedding|length }} dims · [{% for x in p.embedding[:6] %}{{ '%.3f'|format(x) }}{{ ', ' if not loop.last }}{% endfor %}, …]</div></div>
+      <div class="actions" style="margin-top:10px"><a class="btn small" href="{{ url_for('search', q=p.name ~ ' ' ~ p.brand ~ ' ' ~ p.pack_label) }}">Try it in hybrid search</a>
+      <a class="btn small" href="{{ url_for('product', pid=p._id, impact=1) }}">Which open lines would now pick it?</a></div>
+      {% if impact is not none %}<div style="margin-top:10px">{% if impact %}<p class="small">{{ impact|length }} open line(s) now rank this product in their top 3:</p><ul class="small">{% for i in impact %}<li><a href="{{ url_for('invoice_detail', invoice_id=i.invoice_id, line=i.line_no) }}">{{ i.invoice_id }} L{{ i.line_no }}</a> “{{ i.description }}” ({{ i.status|label }})</li>{% endfor %}</ul>
+        <form method="post" action="{{ url_for('rerun') }}"><input type="hidden" name="next" value="{{ url_for('review') }}"><button class="btn teal small">↻ Re-check open lines now</button></form>{% else %}<p class="small muted">No open line ranks it in its top 3.</p>{% endif %}</div>{% endif %}
+    </div>
+  </div>
+</div>
+<div class="grid g2">
+  <div class="card"><h2>Where it was matched</h2>
+    <table><thead><tr><th>Invoice</th><th>Supplier wording</th><th>Status</th><th>Confidence</th></tr></thead><tbody>
+    {% for u in usage %}<tr><td><a href="{{ url_for('invoice_detail', invoice_id=u.invoice_id, line=u.line_no) }}">{{ u.invoice_id }} L{{ u.line_no }}</a><div class="pmeta">{{ u.supplier }}</div></td><td>{{ u.description }}</td><td>{{ chip(u.status) }} {% if u.review not in ('not_required','pending') %}{{ chip(u.review) }}{% endif %}</td><td>{{ confbar(u.confidence) }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">Not matched on any integrated invoice yet.</td></tr>{% endfor %}</tbody></table></div>
+  <div class="card"><h2>History</h2>
+    {% for h in history %}<div style="border-bottom:1px dashed var(--line);padding:6px 0" class="small"><b>v{{ h.version }}</b> · {{ h.at[:16].replace('T',' ') }} · {{ h.by }} · re-indexed in {{ h.reindex_ms }} ms
+      {% for f, d in h.changes.items() %}<div><span class="tag">{{ f }}</span> <s class="muted">{{ d.before }}</s> → {{ d.after }}</div>{% endfor %}</div>
+    {% else %}<p class="muted small">Original seed record (v1).</p>{% endfor %}
+  </div>
+</div>
+{% endblock %}

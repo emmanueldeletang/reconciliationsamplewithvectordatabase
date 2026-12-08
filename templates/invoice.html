@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% from "_macros.html" import chip, confbar, featbars, paper with context %}
+{% block title %}{{ inv.invoice_number }}{% endblock %}
+{% block content %}
+<div class="actions" style="justify-content:space-between">
+  <div><h1>{{ inv.invoice_number }} {{ chip(inv.status) }} {% if inv.touchless %}{{ chip('reconciled','touchless') }}{% endif %}</h1>
+  <p class="sub" style="margin:0">{{ inv.supplier_name }} ({{ inv.supplier_id }}) → {{ inv.member_name }} · {{ inv.invoice_date }} · PO {{ inv.po_number or 'missing' }} · {{ inv.total|money }} · {{ inv.file_name }} via {{ inv.channel }}{% if inv.batch_id %} · <a href="{{ url_for('batch_detail', batch_id=inv.batch_id) }}">{{ inv.batch_id }}</a>{% endif %}</p></div>
+  <div class="actions">
+    {% if show_truth %}<a class="btn small" href="{{ url_for('invoice_detail', invoice_id=inv._id) }}">Hide answer key</a>{% else %}<a class="btn small" href="{{ url_for('invoice_detail', invoice_id=inv._id, truth=1) }}">Show answer key (demo)</a>{% endif %}
+    <a class="btn small" href="#trace">Agent trace ↓</a>
+  </div>
+</div>
+<div class="card" style="margin-top:12px"><b>Agent summary:</b> {{ inv.summary }}
+  {% for c in inv.checks %}<div class="small" style="margin-top:4px">{{ chip(c.severity, c.code) }} {{ c.message }}</div>{% endfor %}
+  {% if inv.duplicate_of %}<div class="note warn" style="margin-top:8px">Duplicate of <a href="{{ url_for('invoice_detail', invoice_id=inv.duplicate_of) }}">{{ inv.duplicate_of }}</a>: the agent stopped before matching. Payment should be held.</div>{% endif %}
+</div>
+<div class="split">
+  <div>
+    {{ paper(doc.printed, doc.scanned, 'SCANNED' if doc.scanned else None) }}
+    <div class="card" style="margin-top:16px">
+      <h3>Header read by Document Intelligence</h3>
+      <table><tbody>{% for k, v in inv.header_confidence.items() %}<tr><td class="muted">{{ k.replace('_',' ') }}</td><td>{{ inv.get(k) if inv.get(k) is not none else '-' }}</td><td>{{ confbar(v) if v is not none else '' }}</td></tr>{% endfor %}</tbody></table>
+      <p class="small muted">Model {{ inv.extraction_model }} · document confidence {{ inv.document_confidence|conf }} · <a href="{{ url_for('inbox_doc', doc_id=inv.doc_id) }}">raw JSON</a></p>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <h2>Lines ({{ inv.counts.lines }}): {{ inv.counts.matched }} matched · {{ inv.counts.review }} to review · {{ inv.counts.no_match }} no match</h2>
+      {% set next_url = request.full_path %}
+      {% for l in inv.lines %}{% include "_line.html" %}{% endfor %}
+    </div>
+  </div>
+</div>
+{% if run %}
+<div class="card" id="trace">
+  <h2>Agent trace · {{ run.steps|length }} steps · {{ '%.0f'|format(run.duration_ms) }} ms</h2>
+  <p class="small muted">Stored in the DocumentDB <span class="mono">agent_runs</span> collection ({{ run._id }}). Tools used: {% for t, n in run.tool_counts.items() %}<span class="tag">{{ t }} ×{{ n }}</span>{% endfor %}</p>
+  <ul class="steps">{% for st in run.steps %}<li><span class="muted">{{ st.n }}</span><span class="tool t-{{ st.tool }}">{{ st.tool }}</span><span class="muted">{{ ('L' ~ st.line_no) if st.line_no else '' }}</span><span>{{ st.summary }}</span><span class="muted right">{{ (st.ms|string ~ ' ms') if st.ms is not none else '' }}</span></li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% endblock %}

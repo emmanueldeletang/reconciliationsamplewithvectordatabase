@@ -1,0 +1,23 @@
+# Local stack: the app + DocumentDB Local (open-source DocumentDB, MongoDB compatible).
+# DocumentDB Local supports CRUD and vector search; use FTS_MODE=text and client-side fusion locally.
+services:
+  documentdb:
+    image: ghcr.io/documentdb/documentdb/documentdb-local:latest
+    command: ["--username", "demo", "--password", "demo-password"]
+    environment:
+      DOCUMENTDB_USAGE_TELEMETRY: "false"
+    ports: ["127.0.0.1:10260:10260"]
+    volumes: ["documentdb-data:/data"]
+  app:
+    build: .
+    depends_on: [documentdb]
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      DATA_BACKEND: documentdb
+      DOCUMENTDB_URI: "mongodb://demo:demo-password@documentdb:10260/?tls=true&directConnection=true"
+      DOCUMENTDB_ALLOW_INVALID_CERT: "true"
+      FTS_MODE: text
+      HYBRID_FUSION: client
+      VECTOR_INDEX_KIND: vector-hnsw
+volumes:
+  documentdb-data:

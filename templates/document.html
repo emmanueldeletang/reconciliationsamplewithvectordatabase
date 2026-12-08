@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% from "_macros.html" import chip, paper with context %}
+{% block title %}{{ doc.file_name }}{% endblock %}
+{% block content %}
+<h1>{{ doc.file_name }}</h1>
+<p class="sub">{{ doc._id }} · received {{ doc.received_at[:16].replace('T',' ') }} via {{ doc.channel }} · {{ chip(doc.status) }}
+{% if doc.invoice_id %} · <a href="{{ url_for('invoice_detail', invoice_id=doc.invoice_id) }}">open the reconciled invoice {{ doc.invoice_id }}</a>{% endif %}</p>
+<div class="split">
+  <div>{{ paper(doc.printed, doc.scanned, 'SCANNED' if doc.scanned else None) }}
+    <p class="small muted" style="margin-top:12px">This is a rendering of the synthetic document. {% if doc.scanned %}Scanned documents get lower OCR confidence and realistic reading errors in the simulated extraction.{% endif %}</p></div>
+  <div class="card">
+    <h2>Document Intelligence result</h2>
+    {% if extraction %}
+    <p class="small muted">Same JSON shape as <span class="mono">prebuilt-invoice</span> (api-version {{ extraction.analyzeResult.apiVersion }}).</p>
+    <pre class="json">{{ extraction.analyzeResult.documents[0].fields|tojson_pretty }}</pre>
+    {% else %}
+    <p class="muted">Not extracted yet: the agent calls Document Intelligence when it integrates this file.</p>
+    {% if doc.status == 'pending' %}<form method="post" action="{{ url_for('integrate') }}" data-integrate><button class="btn primary">▶ Integrate the next {{ settings.batch_size }} invoices</button></form>{% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

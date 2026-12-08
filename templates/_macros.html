@@ -1,0 +1,26 @@
+{% macro chip(status, text=None) -%}<span class="chip s-{{ status }}">{{ text or (status|label) }}</span>{%- endmacro %}
+
+{% macro confbar(v) -%}
+{% if v is none %}<span class="muted">-</span>{% else %}
+{% set c = '#16794c' if v >= settings.auto_threshold else ('#d08700' if v >= settings.review_threshold else '#9aa3b5') %}
+<span class="confcell"><b>{{ '%.2f'|format(v) }}</b><span class="bar" style="width:70px"><i style="width:{{ (v*100)|round(0) }}%;background:{{ c }}"></i></span></span>
+{% endif %}
+{%- endmacro %}
+
+{% macro featbars(f) -%}
+{% for k, v in f.items() %}
+<div class="feat"><span class="muted">{{ k.replace('_',' ') }}</span><span class="bar"><i style="width:{{ (v*100)|round(0) }}%;background:{{ '#0e7c86' if v>=0.75 else ('#d08700' if v>=0.45 else '#b42318') }}"></i></span><span class="mono">{{ '%.2f'|format(v) }}</span></div>
+{% endfor %}
+{%- endmacro %}
+
+{% macro paper(p, scanned=False, stamp=None) -%}
+<div class="paper {{ 'scan' if scanned }}">
+  {% if stamp %}<div class="stamp">{{ stamp }}</div>{% endif %}
+  <div class="ph"><div><div class="vn">{{ p.vendor_name }}</div><div class="small">{{ p.vendor_address }}</div></div>
+  <div class="right"><b>INVOICE</b><br>No. {{ p.invoice_number }}<br>Date {{ p.invoice_date }}<br>{% if p.po_number %}PO {{ p.po_number }}{% endif %}</div></div>
+  <div class="small" style="margin-bottom:8px">Bill to: <b>{{ p.customer_name }}</b> ({{ p.customer_id }}) · Ship to {{ p.ship_to }}</div>
+  <table><thead><tr><th>#</th><th>Code</th><th>Description</th><th class="right">Qty</th><th>UoM</th><th class="right">Unit price</th><th class="right">Amount</th></tr></thead>
+  <tbody>{% for l in p.lines %}<tr><td>{{ l.line_no }}</td><td>{{ l.product_code or '' }}</td><td>{{ l.description }}</td><td class="right">{{ '%g'|format(l.quantity) }}</td><td>{{ l.uom }}</td><td class="right">{{ '%.2f'|format(l.unit_price) }}</td><td class="right">{{ '%.2f'|format(l.amount) }}</td></tr>{% endfor %}</tbody></table>
+  <div class="tot"><table><tr><td>Subtotal</td><td class="right">{{ '%.2f'|format(p.subtotal) }}</td></tr><tr><td>Tax</td><td class="right">{{ '%.2f'|format(p.tax) }}</td></tr><tr><td><b>Total {{ p.currency }}</b></td><td class="right"><b>{{ '%.2f'|format(p.total) }}</b></td></tr></table></div>
+</div>
+{%- endmacro %}

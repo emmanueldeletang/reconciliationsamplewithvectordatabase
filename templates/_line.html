@@ -1,0 +1,68 @@
+{% from "_macros.html" import chip, confbar, featbars with context %}
+{# one invoice line, expects: inv, l, expected, show_truth, open_line, next_url #}
+{% set m = l.match %}
+<details class="line" {% if open_line == l.line_no %}data-open{% endif %} id="line-{{ l.line_no }}">
+  <summary>
+    <span class="ln">{{ l.line_no }}</span>
+    <span>{{ l.description }}<div class="pmeta">{{ '%g'|format(l.quantity or 0) }} {{ l.uom }} × {{ l.unit_price|money }} = {{ l.amount|money }}{% if l.product_code %} · code {{ l.product_code }}{% endif %}</div></span>
+    <span>{% if m.product_id %}<span class="ptitle">{{ m.product_name }}</span><div class="pmeta">{{ m.product_id }} · {{ m.brand }} · {{ m.pack_label }}</div>{% else %}<span class="muted">{{ 'no catalogue product' if m.status == 'no_match' else '-' }}</span>{% endif %}</span>
+    <span>{{ confbar(m.confidence) }}</span>
+    <span>{{ chip(m.status) }}{% if l.review.status not in ('pending','not_required') %} {{ chip(l.review.status) }}{% endif %}
+      {% for c in l.checks if c.severity in ('high','medium') %}<br>{{ chip(c.severity, c.code) }}{% endfor %}</span>
+  </summary>
+  <div class="body">
+    {% if show_truth and expected.get(l.line_no) %}{% set e = expected[l.line_no] %}
+      {% set ok = (m.product_id == e.expected_product_id) if m.status != 'no_match' else (e.expected_product_id is none) %}
+      <div class="truth {{ 'ok' if ok else 'ko' }}">Answer key: {{ e.expected_product_id or 'not in catalogue' }} · scenario <b>{{ e.scenario }}</b>{% if e.issues %} · injected: {{ e.issues|join(', ') }}{% endif %} → agent {{ 'right' if ok else 'wrong' }}</div>
+    {% endif %}
+    <div class="linebody" style="margin-top:8px">
+      <div>
+        <h3>What the agent understood</h3>
+        <div class="kv narrow">
+          <div>Normalised text</div><div class="mono">{{ m.normalized }}</div>
+          <div>Pack on the line</div><div>{{ m.pack_detected or 'not stated' }}</div>
+          <div>Brand on the line</div><div>{{ (m.brands_detected or [])|join(', ') or 'not stated' }}</div>
+          <div>Read confidence</div><div>description {{ (l.confidence.description)|conf }} · price {{ (l.confidence.unit_price)|conf }}{% if inv.scanned %} <span class="tag">scanned</span>{% endif %}</div>
+          <div>Method</div><div>{{ m.method }}{% if m.margin is not none and m.margin < 1 %} · margin to runner-up {{ '%.3f'|format(m.margin) }}{% endif %}</div>
+        </div>
+        {% if m.reasons %}<h3 style="margin-top:12px">Why</h3><ul class="small" style="margin:0;padding-left:18px">{% for r in m.reasons %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+        {% for h in m.catalogue_hints or [] %}<div class="note warn" style="margin-top:8px">Possible catalogue gap: <a href="{{ url_for('product', pid=h.product_id) }}">{{ h.product_id }}</a> “{{ h.name }}” ({{ h.brand }}, {{ h.pack_label }}) has a legacy description. Improve it, then let the agent re-run the open lines.</div>{% endfor %}
+        {% if m.llm %}<div class="note" style="margin-top:8px">LLM second opinion: {{ m.llm.product_id }} ({{ m.llm.confidence }}) - {{ m.llm.rationale }}</div>{% endif %}
+        {% if l.checks %}<h3 style="margin-top:12px">Checks</h3>
+          {% for c in l.checks %}<div class="small" style="margin:3px 0">{{ chip(c.severity, c.code) }} {{ c.message }}</div>{% endfor %}{% endif %}
+      </div>
+      <div>
+        <h3>Decision</h3>
+        {% if l.review.status == 'pending' %}
+        <form method="post" action="{{ url_for('review_line', invoice_id=inv._id, line_no=l.line_no) }}" class="actions">
+          <input type="hidden" name="next" value="{{ next_url }}">
+          {% if m.product_id %}<button class="btn primary small" name="action" value="confirm">✓ Confirm {{ m.product_id }}</button>{% endif %}
+          {% if m.candidates %}<select name="product_id">{% for c in m.candidates %}<option value="{{ c.product_id }}">{{ c.product_id }} · {{ c.name }} · {{ c.brand }} · {{ c.pack_label }} ({{ '%.2f'|format(c.score) }})</option>{% endfor %}</select>
+          <button class="btn small" name="action" value="choose">Choose this one</button>{% endif %}
+          <button class="btn small" name="action" value="no_match">Not in catalogue</button>
+        </form>
+        <p class="small muted">Confirming teaches the agent this supplier's wording: next time it matches automatically.</p>
+        {% elif l.review.status == 'not_required' %}
+        <p class="small">Matched automatically, no review needed.</p>
+        {% else %}
+        <p class="small">{{ chip(l.review.status) }} by {{ l.review.by }} at {{ (l.review.at or '')[:16].replace('T',' ') }}</p>
+        <form method="post" action="{{ url_for('review_line', invoice_id=inv._id, line_no=l.line_no) }}"><input type="hidden" name="next" value="{{ next_url }}"><button class="btn small" name="action" value="reopen">Reopen</button></form>
+        {% endif %}
+        {% if l.review.status in ('pending', 'not_in_catalogue') %}
+        <a class="btn teal small" href="{{ url_for('register_product', invoice_id=inv._id, line_no=l.line_no) }}">Register as new product</a>
+        {% endif %}
+      </div>
+    </div>
+    {% if m.candidates %}
+    <h3 style="margin-top:14px">Candidates: hybrid search shortlist, reranked</h3>
+    <div class="tablewrap"><table><thead><tr><th>#</th><th style="min-width:170px">Product</th><th title="Rank in the BM25 full-text results">BM25</th><th title="Rank in the vector results">Vector</th><th>RRF</th><th>Rerank score</th><th>Evidence (0 = against, 1 = for)</th></tr></thead><tbody>
+    {% for c in m.candidates %}<tr>
+      <td>{{ c.rerank_rank }}</td>
+      <td><a href="{{ url_for('product', pid=c.product_id) }}">{{ c.product_id }}</a> <b>{{ c.name }}</b><div class="pmeta">{{ c.brand }} · {{ c.pack_label }}</div>{% if c.identifier %}<span class="tag">{{ c.identifier }}</span>{% endif %}{% for r in c.reasons %}<div class="pmeta">• {{ r }}</div>{% endfor %}</td>
+      <td>{{ c.retrieval.ranks.get('fulltext', '-') }}</td><td>{{ c.retrieval.ranks.get('vector', '-') }}</td>
+      <td class="mono">{{ '%.4f'|format(c.retrieval.rrf) }}</td><td>{{ confbar(c.score) }}</td>
+      <td><div class="feats2">{{ featbars(c.features) }}</div></td></tr>{% endfor %}
+    </tbody></table></div>
+    {% endif %}
+  </div>
+</details>

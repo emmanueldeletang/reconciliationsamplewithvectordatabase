@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}New invoice{% endblock %}
+{% block content %}
+<h1>Enter a supplier invoice by hand</h1>
+<p class="sub">Type invoice lines the way a supplier would write them: abbreviations, typos, French or Spanish, a supplier SKU or a GTIN. The agent treats it like any received file.</p>
+<form method="post" class="card">
+  <div class="grid g3">
+    <div><label class="f">Supplier</label><select name="supplier_id">{% for s in suppliers %}<option value="{{ s._id }}">{{ s.name }} ({{ s._id }})</option>{% endfor %}</select></div>
+    <div><label class="f">Entegra member (bill to)</label><select name="member_id">{% for m in members %}<option value="{{ m._id }}">{{ m.name }}</option>{% endfor %}</select></div>
+    <div><label class="f">Invoice number (optional)</label><input type="text" name="invoice_number" placeholder="auto"></div>
+  </div>
+  <table style="margin-top:14px"><thead><tr><th>#</th><th>Supplier code (optional)</th><th style="width:50%">Description as printed</th><th>Qty (cases)</th><th>Unit price $</th></tr></thead><tbody>
+  {% set ex = ['EVOO casa verdeli 6x1l', 'Lait demi-ecreme UHT Northfield 6x1L', 'Chkn brst bnls sknls frz Prairie 2x2.5kg', 'Guantes de nitrilo sin polvo L 10x100ct', 'Truffle infused oil 250ml', '', '', ''] %}
+  {% set pr = ['47.50', '8.90', '41.00', '61.00', '18.00', '', '', ''] %}
+  {% for i in range(1, 9) %}<tr><td>{{ i }}</td><td><input type="text" name="code{{ i }}" style="width:130px"></td><td><input type="text" name="desc{{ i }}" value="{{ ex[i-1] }}" style="width:100%"></td><td><input type="number" step="1" min="1" name="qty{{ i }}" value="{{ 2 if ex[i-1] else '' }}" style="width:80px"></td><td><input type="number" step="0.01" name="price{{ i }}" value="{{ pr[i-1] }}" style="width:100px"></td></tr>{% endfor %}
+  </tbody></table>
+  <div class="actions" style="margin-top:14px">
+    <button class="btn primary" name="now" value="1">▶ Add and let the agent integrate it now</button>
+    <button class="btn">Add to the inbox</button>
+  </div>
+</form>
+{% endblock %}

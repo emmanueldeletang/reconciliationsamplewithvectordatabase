@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% from "_macros.html" import chip, confbar with context %}
+{% block title %}{{ b._id }}{% endblock %}
+{% block content %}
+<h1>Batch {{ b._id }}: {{ b.summary.invoices }} invoices integrated</h1>
+<p class="sub">{{ b.created_at[:19].replace('T',' ') }} · {{ b.summary.lines }} lines in {{ '%.0f'|format(b.duration_ms) }} ms ·
+ {{ b.summary.matched }} matched automatically · {{ b.summary.review }} to review · {{ b.summary.no_match }} with no catalogue product · {{ b.summary.touchless }} touchless invoice{{ 's' if b.summary.touchless != 1 }}{% if b.summary.overcharge %} · overcharge {{ b.summary.overcharge|money }}{% endif %}</p>
+<div class="card actions">
+  <form method="post" action="{{ url_for('integrate') }}" data-integrate class="inline"><button class="btn primary" {{ 'disabled' if not nav_pending }}>▶ Integrate the next {{ settings.batch_size }} ({{ nav_pending }} waiting)</button></form>
+  <form method="post" action="{{ url_for('generate') }}" class="inline"><input type="hidden" name="n" value="10"><input type="hidden" name="next" value="{{ request.path }}"><button class="btn teal">＋ Generate 10 new invoices</button></form>
+  {% if b.summary.review or b.summary.no_match %}<a class="btn" href="{{ url_for('review') }}">Go to the review queue</a>{% endif %}
+</div>
+{% for inv in invoices %}
+<div class="card">
+  <div class="actions" style="justify-content:space-between">
+    <div><h2 style="margin:0"><a href="{{ url_for('invoice_detail', invoice_id=inv._id) }}">{{ inv.invoice_number or inv._id }}</a> {{ chip(inv.status) }} {% if inv.touchless %}{{ chip('reconciled','touchless') }}{% endif %}</h2>
+      <div class="small muted">{{ inv.supplier_name }} → {{ inv.member_name }} · {{ inv.file_name }} {{ '(scan)' if inv.scanned }} · {{ inv.total|money }} · agent {{ '%.0f'|format(inv.agent_ms) }} ms</div></div>
+    <a class="btn small" href="{{ url_for('invoice_detail', invoice_id=inv._id) }}">Open invoice →</a>
+  </div>
+  <p style="margin:8px 0 10px">{{ inv.summary }}</p>
+  {% if inv.status != 'duplicate' %}
+  <table><thead><tr><th>#</th><th>Invoice line (as read)</th><th>Catalogue product proposed</th><th>Confidence</th><th>How</th><th>Status</th><th>Checks</th></tr></thead><tbody>
+  {% for l in inv.lines %}<tr data-href="{{ url_for('invoice_detail', invoice_id=inv._id, line=l.line_no) }}">
+    <td>{{ l.line_no }}</td><td>{{ l.description }}</td>
+    <td>{% if l.match.product_id %}<b>{{ l.match.product_name }}</b><div class="pmeta">{{ l.match.product_id }} · {{ l.match.brand }} · {{ l.match.pack_label }}</div>{% else %}<span class="muted">-</span>{% endif %}</td>
+    <td>{{ confbar(l.match.confidence) }}</td><td class="small">{{ l.match.method }}</td><td>{{ chip(l.match.status) }}</td>
+    <td>{% for c in l.checks %}{{ chip(c.severity, c.code) }} {% endfor %}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+</div>
+{% endfor %}
+{% endblock %}

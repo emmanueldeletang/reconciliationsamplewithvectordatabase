@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% from "_macros.html" import chip with context %}
+{% block title %}Invoices{% endblock %}
+{% block content %}
+<h1>Invoices</h1>
+<div class="actions" style="margin-bottom:12px">
+  {% for s in [None, 'reconciled', 'exceptions', 'needs_review', 'duplicate'] %}<a class="btn small {{ 'primary' if status == s }}" href="{{ url_for('invoices', status=s) if s else url_for('invoices') }}">{{ (s|label) if s else 'All' }}</a>{% endfor %}
+</div>
+<div class="card">
+<table><thead><tr><th>Invoice</th><th>Supplier</th><th>Member</th><th>Date</th><th>Status</th><th class="right">Lines</th><th class="right">Auto</th><th class="right">Open</th><th class="right">Total</th><th class="right">Overcharge</th><th>Batch</th></tr></thead><tbody>
+{% for i in invoices %}<tr data-href="{{ url_for('invoice_detail', invoice_id=i._id) }}"><td><a href="{{ url_for('invoice_detail', invoice_id=i._id) }}">{{ i.invoice_number }}</a><div class="pmeta">{{ i._id }}{{ ' · scan' if i.scanned }}</div></td><td>{{ i.supplier_name }}</td><td>{{ i.member_name }}</td><td class="small">{{ i.invoice_date }}</td><td>{{ chip(i.status) }}{% if i.touchless %} {{ chip('reconciled','touchless') }}{% endif %}</td><td class="right">{{ i.counts.lines }}</td><td class="right">{{ i.counts.matched }}</td><td class="right">{{ i.counts.open }}</td><td class="right">{{ i.total|money }}</td><td class="right">{{ i.overcharge|money if i.overcharge else '' }}</td><td class="small">{{ i.batch_id or 'manual' }}</td></tr>
+{% else %}<tr><td colspan="11" class="muted">No invoice.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

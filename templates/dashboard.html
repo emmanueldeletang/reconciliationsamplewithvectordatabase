@@ -1,0 +1,72 @@
+{% extends "base.html" %}{% from "_macros.html" import chip with context %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Supplier invoice reconciliation</h1>
+<p class="sub">Supplier invoices for Entegra member sites are read, matched line by line to the {{ k.products }}-product catalogue in Azure DocumentDB, checked against contract prices, and only the doubtful lines reach a person.</p>
+
+<div class="card">
+  <div class="actions">
+    <form method="post" action="{{ url_for('integrate') }}" data-integrate class="inline">
+      <input type="hidden" name="size" value="{{ settings.batch_size }}">
+      <button class="btn primary big" {{ 'disabled' if not k.pending }}>▶ Integrate the next {{ settings.batch_size }} invoices</button>
+    </form>
+    <form method="post" action="{{ url_for('generate') }}" class="inline">
+      <input type="hidden" name="n" value="10"><input type="hidden" name="next" value="{{ url_for('dashboard') }}">
+      <button class="btn teal">＋ Generate 10 new supplier invoices</button>
+    </form>
+    <a class="btn" href="{{ url_for('new_invoice') }}">✎ Enter an invoice by hand</a>
+    <span class="muted">{{ k.pending }} invoice{{ 's' if k.pending != 1 }} waiting in the inbox · {{ k.batches }} batch{{ 'es' if k.batches != 1 }} done</span>
+    <form method="post" action="{{ url_for('reset') }}" data-confirm="Reset the demo? All integrations, reviews and catalogue edits are lost." class="inline" style="margin-left:auto">
+      <button class="btn ghost danger small">Reset demo</button>
+    </form>
+  </div>
+  <div class="flow" style="margin-top:14px">
+    <div class="st"><b>1 · Inbox</b>PDF / scans from {{ 8 }} distributors</div>
+    <div class="st"><b>2 · Document Intelligence</b>prebuilt-invoice: header, lines, confidence</div>
+    <div class="st db"><b>3 · DocumentDB</b>BM25 + vector on one collection, RRF fusion</div>
+    <div class="st"><b>4 · Agent</b>rerank, decide, check contract price</div>
+    <div class="st"><b>5 · Review</b>people confirm only doubtful lines; wording is learned</div>
+  </div>
+</div>
+
+<div class="grid g4">
+  <div class="kpi accent"><div class="l">Invoices integrated</div><div class="v">{{ k.invoices }}</div><div class="h">{{ k.lines }} lines · {{ k.value|money }} invoiced</div></div>
+  <div class="kpi good"><div class="l">Lines matched automatically</div><div class="v">{{ k.auto_rate|pct }}</div><div class="h">{{ k.auto }} of {{ k.lines }} lines, no human touch</div></div>
+  <div class="kpi good"><div class="l">Precision of automatic matches</div><div class="v">{{ k.accuracy.auto_precision|pct if k.accuracy.auto_precision is not none else '-' }}</div><div class="h">checked against the synthetic answer key · {{ k.accuracy.auto_wrong }} wrong</div></div>
+  <div class="kpi"><div class="l">Touchless invoices</div><div class="v">{{ k.touchless }}</div><div class="h">every line matched, no exception: ready to post</div></div>
+  <div class="kpi warn"><div class="l">Lines waiting for review</div><div class="v">{{ k.review }}</div><div class="h">+ {{ k.no_match }} lines with no catalogue product</div></div>
+  <div class="kpi bad"><div class="l">Overcharge vs contract</div><div class="v">{{ k.overcharge|money }}</div><div class="h">{{ k.exceptions.get('PRICE_ABOVE_CONTRACT', 0) }} lines above the Entegra contract price</div></div>
+  <div class="kpi bad"><div class="l">Duplicates stopped</div><div class="v">{{ k.duplicates }}</div><div class="h">{{ k.duplicate_value|money }} not paid twice</div></div>
+  <div class="kpi"><div class="l">Learned supplier wordings</div><div class="v">{{ k.aliases }}</div><div class="h">{{ k.poor_products }} catalogue records still have a poor description</div></div>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <h2>Latest batches</h2>
+    {% if batches %}
+    <table><thead><tr><th>Batch</th><th>When</th><th>Invoices</th><th>Lines</th><th>Auto</th><th>Review</th><th>No match</th><th>Touchless</th><th class="right">Time</th></tr></thead><tbody>
+    {% for b in batches %}<tr data-href="{{ url_for('batch_detail', batch_id=b._id) }}"><td><a href="{{ url_for('batch_detail', batch_id=b._id) }}">{{ b._id }}</a></td><td class="small">{{ b.created_at[11:19] }}</td><td>{{ b.summary.invoices }}</td><td>{{ b.summary.lines }}</td><td>{{ b.summary.matched }}</td><td>{{ b.summary.review }}</td><td>{{ b.summary.no_match }}</td><td>{{ b.summary.touchless }}</td><td class="right small">{{ '%.0f'|format(b.duration_ms) }} ms</td></tr>{% endfor %}
+    </tbody></table>
+    {% else %}<p class="muted">No batch yet. Click <b>Integrate the next {{ settings.batch_size }} invoices</b> to start.</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>What the checks found</h2>
+    {% set mx = (k.exceptions.values()|list + [1])|max %}
+    <div class="hbars">
+    {% for code, n in k.exceptions|dictsort(by='value', reverse=true) %}
+      <div class="row"><span class="mono">{{ code }}</span><span class="bar"><i style="width:{{ (n/mx*100)|round(0) }}%;background:{{ '#b42318' if code in ('PRICE_ABOVE_CONTRACT','AMOUNT_MISMATCH','DUPLICATE_INVOICE','PACK_MISMATCH') else '#d08700' }}"></i></span><b>{{ n }}</b></div>
+    {% else %}<p class="muted">Nothing yet.</p>{% endfor %}
+    </div>
+    <p class="small muted">Answer-key accuracy on all lines the agent decided: <b>{{ k.accuracy.accuracy|pct if k.accuracy.accuracy is not none else '-' }}</b> ({{ k.accuracy.correct }}/{{ k.accuracy.lines }}). Synthetic data: use it to compare settings, not as a benchmark.</p>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Next in the inbox</h2>
+  {% if pending %}
+  <table><thead><tr><th>File</th><th>Received</th><th>Channel</th><th>Supplier (printed)</th><th>Member</th><th class="right">Lines</th><th class="right">Total</th></tr></thead><tbody>
+  {% for d in pending %}<tr data-href="{{ url_for('inbox_doc', doc_id=d._id) }}"><td>{{ '🖨 ' if d.scanned else '📄 ' }}{{ d.file_name }}</td><td class="small">{{ d.received_at[:16].replace('T',' ') }}</td><td class="small">{{ d.channel }}</td><td>{{ d.printed.vendor_name }}</td><td>{{ d.printed.customer_name }}</td><td class="right">{{ d.printed.lines|length }}</td><td class="right">{{ d.printed.total|money }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p class="muted">Inbox empty. Generate new invoices to continue the demo.</p>{% endif %}
+</div>
+{% endblock %}

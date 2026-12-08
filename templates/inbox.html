@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% from "_macros.html" import chip with context %}
+{% block title %}Inbox{% endblock %}
+{% block content %}
+<h1>Inbox</h1>
+<p class="sub">Supplier invoices received by email, supplier portal or scan station, waiting for the agent. In production a file landing in Blob Storage triggers the same flow.</p>
+<div class="card actions">
+  <form method="post" action="{{ url_for('integrate') }}" data-integrate class="inline"><button class="btn primary" {{ 'disabled' if not docs }}>▶ Integrate the next {{ settings.batch_size }}</button></form>
+  <form method="post" action="{{ url_for('generate') }}" class="inline"><input type="number" name="n" value="10" min="1" max="100" style="width:70px"> <button class="btn teal">＋ Generate supplier invoices</button></form>
+  <a class="btn" href="{{ url_for('new_invoice') }}">✎ Enter an invoice by hand</a>
+</div>
+<div class="card">
+  <h2>Waiting ({{ docs|length }})</h2>
+  <table><thead><tr><th>Document</th><th>File</th><th>Received</th><th>Channel</th><th>Supplier (printed)</th><th>Bill to</th><th class="right">Lines</th><th class="right">Total</th></tr></thead><tbody>
+  {% for d in docs %}<tr data-href="{{ url_for('inbox_doc', doc_id=d._id) }}"><td class="mono">{{ d._id }}</td><td>{{ '🖨 scan' if d.scanned else '📄 pdf' }} · {{ d.file_name }}</td><td class="small">{{ d.received_at[:16].replace('T',' ') }}</td><td class="small">{{ d.channel }}</td><td>{{ d.printed.vendor_name }}</td><td>{{ d.printed.customer_name }}</td><td class="right">{{ d.printed.lines|length }}</td><td class="right">{{ d.printed.total|money }}</td></tr>
+  {% else %}<tr><td colspan="8" class="muted">Nothing waiting.</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+<div class="card">
+  <h2>Recently integrated</h2>
+  <table><thead><tr><th>Document</th><th>File</th><th>Integrated</th><th>Invoice</th></tr></thead><tbody>
+  {% for d in done %}<tr><td class="mono">{{ d._id }}</td><td>{{ d.file_name }}</td><td class="small">{{ (d.integrated_at or '')[:19].replace('T',' ') }}</td><td><a href="{{ url_for('invoice_detail', invoice_id=d.invoice_id) }}">{{ d.invoice_id }}</a></td></tr>
+  {% else %}<tr><td colspan="4" class="muted">None yet.</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+{% endblock %}

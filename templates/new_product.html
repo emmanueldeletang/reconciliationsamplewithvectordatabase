@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Register new product{% endblock %}
+{% block content %}
+<h1>Register as new product</h1>
+<p class="sub">{{ inv.invoice_number }} - line {{ l.line_no }}: {{ l.description }}</p>
+<form method="post" class="card">
+  <label class="f" for="product-name">Product name</label>
+  <input id="product-name" type="text" name="name" value="{{ values.name }}" required style="width:100%">
+  <label class="f" for="product-description">Description</label>
+  <textarea id="product-description" name="description">{{ values.description }}</textarea>
+  <div class="grid g2">
+    <div><label class="f" for="product-brand">Brand (optional)</label><input id="product-brand" type="text" name="brand" value="{{ values.brand }}"></div>
+    <div><label class="f" for="product-category">Category</label><input id="product-category" type="text" name="category" value="{{ values.category }}" list="product-categories" required>
+      <datalist id="product-categories">{% for category in categories %}<option value="{{ category }}">{% endfor %}</datalist></div>
+    <div><label class="f" for="product-pack">Pack (optional, e.g. 6x1L)</label><input id="product-pack" type="text" name="pack_label" value="{{ values.pack_label }}"></div>
+    <div><label class="f" for="product-price">List price ({{ inv.currency }}, per {{ l.uom }})</label><input id="product-price" type="number" name="list_price" value="{{ values.list_price }}" min="0" step="0.01" required></div>
+  </div>
+  <p class="small muted">Saving makes this product searchable, matches this line and learns the wording for this supplier. The invoice price is only a suggested list price, not an approved contract. Off-contract and other business checks still apply.</p>
+  <div class="actions">
+    <button class="btn primary">Register product and match line</button>
+    <a class="btn" href="{{ url_for('invoice_detail', invoice_id=inv._id, line=l.line_no) }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}
